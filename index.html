@@ -262,15 +262,14 @@ body.pn-resizing iframe,body.pn-resizing .stage-wrap{pointer-events:none}
 .c3d-ov{cursor:grab;touch-action:none;user-select:none}
 .c3d-ov:active{cursor:grabbing}
 .c3d-ov *{pointer-events:none}
-.c3d-tb{flex-wrap:wrap;max-width:calc(100% - 20px);top:auto;bottom:10px}
-#trainStage .c3d-tb{max-width:calc(100% - 180px)}
+.c3d-tb{flex-wrap:wrap;max-width:calc(100% - 20px);gap:4px;padding:5px}.c3d-tb button.sm{padding-left:7px;padding-right:7px}.c3d-tb .zlv{min-width:40px}
 .z3{fill:rgba(54,197,224,.10);stroke:var(--cyan);stroke-width:1.6}
 .z3.sel,.z3.hov{fill:rgba(240,160,32,.18);stroke:var(--amber);stroke-width:2.4}
 .z3.target{fill:rgba(54,197,224,.22);stroke:var(--cyan);stroke-width:3.5;filter:drop-shadow(0 0 7px rgba(54,197,224,.95));animation:revpls 1.1s ease-in-out infinite}
 .z3.cur{fill:rgba(240,160,32,.2);stroke:var(--amber);stroke-width:3.5;filter:drop-shadow(0 0 7px rgba(240,160,32,.9));animation:revpls 1.1s ease-in-out infinite}
 .z3{stroke-linejoin:round}
 .z3.pulse{fill:rgba(240,160,32,.14);stroke:var(--amber);stroke-width:4;stroke-dasharray:8 6;animation:pls 1.2s infinite}
-.c3d-help{position:absolute;left:12px;bottom:100px;max-width:min(540px,calc(100% - 24px));max-height:calc(100% - 200px);overflow:auto;background:rgba(14,19,32,.96);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13px;z-index:5}
+.c3d-help{position:absolute;left:10px;top:62px;max-width:min(540px,calc(100% - 24px));max-height:calc(100% - 200px);overflow:auto;background:rgba(14,19,32,.96);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13px;z-index:5}
 .c3d-help table{margin-top:8px;border-collapse:collapse}.c3d-help td{padding:4px 10px 4px 0;vertical-align:top;color:var(--txt2)}.c3d-help td:first-child{color:var(--txt);white-space:nowrap}
 .edge3{animation:revpls 1s ease-in-out infinite}
 .ax3{stroke-width:4;stroke-linecap:round}.ax3.on{stroke-width:7}
@@ -320,7 +319,7 @@ body.pn-resizing iframe,body.pn-resizing .stage-wrap{pointer-events:none}
         </div>
         <button id="btnLoadImg">Charger / changer l'image</button>
         <input type="file" id="imgIn" accept="image/*">
-        <p class="hint" id="ckHint3" style="display:none">Vue 3D. Glisser = regarder. <b>Ctrl + glisser</b> = tourner autour du point visé. <b>Maj + glisser</b> = décaler. <b>Molette</b> = avancer ou reculer. Z Q S D = se déplacer. F = approcher la zone sélectionnée (« ? » pour le détail). Clic = sélectionner une zone. Pour créer ou supprimer une zone, repasse en 2D.</p>
+        <p class="hint" id="ckHint3" style="display:none">Vue 3D. Glisser = regarder. <b>Ctrl + glisser</b> = tourner autour du point visé. <b>Maj + glisser</b> = décaler. <b>Molette</b> = avancer ou reculer. Z Q S D = se déplacer. <b>Clic molette</b> = revenir à la place droite (« ? » pour le détail). Clic = sélectionner une zone. Pour créer ou supprimer une zone, repasse en 2D.</p>
         <p class="hint" id="ckHint2">Clic = poser une zone. Molette = zoom. Glisser le fond = déplacer la vue. Glisser une zone = la déplacer. Poignées de la zone sélectionnée = redimensionner. Double-clic = renommer. Ctrl+Z = annuler.</p>
       </div>
     </div>
@@ -787,7 +786,6 @@ function renderCockpit3D(stage){
     draw:v=>zones3(v,selZone,CK.hov)+gizmo(),
     hover:ev=>{const h=axisAt(ev),z=h?null:pick3(v,ev),id=z?z.id:null;v.stage.querySelector(".c3d-ov").style.cursor=h?"move":"";if(id!==CK.hov||h!==CK.ax){CK.hov=id;CK.ax=h;v.dirty();}},
     click:ev=>{if(axisAt(ev))return;const z=pick3(v,ev,v.surface(ev));selZone=z?z.id:null;renderZoneList();renderSelBox();v.dirty();},
-    focus:()=>{const z=zoneById(selZone);return z&&!noSpot(z)?zone3(z).c:null;},
     // trièdre : une flèche = déplacement sur cet axe seulement ; carré central = glisser sur la surface du cockpit
     grab:ev=>{const h=axisAt(ev),z=zoneById(selZone);if(!h||!z)return null;const snap=snapshot(),c0=[...zone3(z).c],[x0,y0]=v.local(ev),g=axes().find(a=>a.id===h);
       return {move:e=>{

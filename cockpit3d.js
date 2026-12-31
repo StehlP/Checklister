@@ -548,22 +548,21 @@ const VIEWS={
   droite:{label:"Place droite",eye:[.29,.98,.44],yaw:-.2,pitch:-.62,fov:62},
   gauche:{label:"Place gauche",eye:[-.29,.98,.44],yaw:.2,pitch:-.62,fov:62},
   tableau:{label:"Tableau de bord",eye:[0,.62,.5],yaw:0,pitch:-.1,fov:52},
-  pedestal:{label:"Console centrale",eye:[0,.95,.42],yaw:0,pitch:-1.2,fov:58},
   dehors:{label:"Extérieur",eye:[5.6,2.6,-6.2],yaw:-2.42,pitch:-.25,fov:45},
 };
 const HELP=`<b>Se déplacer dans la vue 3D</b><table>
 <tr><td>Glisser</td><td>tourner la tête (dehors : tourner autour de l'avion)</td></tr>
-<tr><td>Ctrl + glisser, ou bouton du milieu</td><td>tourner autour du point visé</td></tr>
+<tr><td>Ctrl + glisser, ou glisser avec le bouton du milieu</td><td>tourner autour du point visé</td></tr>
+<tr><td>Clic molette</td><td>revenir à la vue de la place droite</td></tr>
 <tr><td>Maj + glisser, ou clic droit</td><td>décaler la vue</td></tr>
 <tr><td>Molette</td><td>avancer vers le curseur, ou reculer</td></tr>
 <tr><td>Ctrl + molette, ou − et +</td><td>zoomer sans se déplacer</td></tr>
 <tr><td>Z Q S D, A et E</td><td>avancer, aller à gauche, reculer, à droite, descendre, monter (Maj : plus vite)</td></tr>
-<tr><td>F</td><td>s'approcher de la zone sélectionnée</td></tr>
 <tr><td>Deux doigts</td><td>avancer, reculer et décaler</td></tr></table>`;
 const cam={...VIEWS.droite,eye:[...VIEWS.droite.eye]};let cur=null;
 
 /* ---------- Vue : canvas WebGL + calque SVG dans un .stage-wrap ----------
-   opts.draw(v) -> contenu SVG ; opts.click(ev) ; opts.hover(ev) ; opts.grab(ev) -> {move,up} pour capturer un glisser ; opts.focus() -> point à approcher */
+   opts.draw(v) -> contenu SVG ; opts.click(ev) ; opts.hover(ev) ; opts.grab(ev) -> {move,up} pour capturer un glisser */
 function mount(stage,opts){
   if(cur)cur.destroy();
   const root=document.createElement("div");root.className="c3d-root";root.innerHTML='<div class="no-img"><div class="ico">✈</div><p>Chargement du cockpit 3D…</p></div>';stage.appendChild(root);
@@ -617,16 +616,16 @@ function mount(stage,opts){
       const s=V.project(z3.c);return !!s&&Math.hypot(s.x-x,s.y-y)<9;
     },
     go(to){const from={eye:[...cam.eye],yaw:cam.yaw,pitch:cam.pitch,fov:cam.fov},t={...from,...to};from.yaw=t.yaw+Math.atan2(Math.sin(from.yaw-t.yaw),Math.cos(from.yaw-t.yaw));anim={from,to:t,t0:performance.now()};V.dirty();},
+    view(k){const {label,...to}=VIEWS[k];V.go(to);},
     zoomBy(f,x=W/2,y=H/2){anim=null;basis();const nx=x/W*2-1,ny=1-y/H*2,a=B.tx,b=B.ty;cam.fov=lim(8,85,cam.fov/f);basis();cam.yaw+=nx*(a-B.tx)*Math.cos(Math.atan(nx*a))/Math.max(.35,Math.cos(cam.pitch));cam.pitch=lim(-1.5,1.5,cam.pitch+ny*(b-B.ty));V.dirty();},
     // avance vers le point sous le curseur (f>1) ou s'en éloigne, sans jamais le traverser
     dolly(f,x=W/2,y=H/2){anim=null;basis();const p=under(x,y),d=sub(p,cam.eye),l=len(d);let k=1-1/f;if(f>1)k=Math.min(k,Math.max(0,1-.07/l));place(add(cam.eye,d,k));},
-    approach(p){basis();const l=len(sub(p,cam.eye)),d=norm(sub(p,cam.eye)),r=Math.min(l,.38);V.go({eye:add(p,d,-r),yaw:Math.atan2(d[0],-d[2]),pitch:lim(-1.5,1.5,Math.asin(d[1]))});},
     destroy(){alive=false;cancelAnimationFrame(raf);if(ro)ro.disconnect();removeEventListener("keydown",onKey);removeEventListener("keyup",offKey);removeEventListener("blur",noKey);if(canvas&&canvas.parentNode===root)canvas.remove();root.remove();if(cur===V)cur=null;},
   };
   // Déplacement au clavier (position physique des touches : ZQSD en AZERTY, WASD en QWERTY)
   const MOVE={KeyW:[0,0,1],KeyS:[0,0,-1],KeyA:[-1,0,0],KeyD:[1,0,0],KeyE:[0,1,0],KeyQ:[0,-1,0]};
   const typing=e=>/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)&&!/^(checkbox|range|button)$/.test(e.target.type)||e.target.isContentEditable||document.querySelector(".pw-overlay");
-  function onKey(e){if(!svg||!root.offsetParent||typing(e)||e.ctrlKey||e.metaKey||e.altKey)return;if(MOVE[e.code]){keys.add(e.code);V.fast=e.shiftKey;anim=null;V.dirty();}else if(e.code==="KeyF"&&opts.focus){const p=opts.focus();if(p)V.approach(p);}}
+  function onKey(e){if(!svg||!root.offsetParent||typing(e)||e.ctrlKey||e.metaKey||e.altKey)return;if(MOVE[e.code]){keys.add(e.code);V.fast=e.shiftKey;anim=null;V.dirty();}}
   function offKey(e){keys.delete(e.code);V.fast=e.shiftKey;}
   function noKey(){keys.clear();}
   addEventListener("keydown",onKey);addEventListener("keyup",offKey);addEventListener("blur",noKey);
@@ -679,7 +678,7 @@ function mount(stage,opts){
       else turn(-dx,-dy);
       V.dirty();
     });
-    const up=e=>{if(!ptr.delete(e.pointerId))return;const s=st;if(ptr.size)return;st=null;if(pivot){pivot=null;V.dirty();}if(!s||s.pinch)return;if(s.moved){if(s.grab&&s.grab.up)s.grab.up(e);}else if(e.type==="pointerup"&&s.btn===0&&s.plain&&opts.click)opts.click(e);};
+    const up=e=>{if(!ptr.delete(e.pointerId))return;const s=st;if(ptr.size)return;st=null;if(pivot){pivot=null;V.dirty();}if(!s||s.pinch)return;if(s.moved){if(s.grab&&s.grab.up)s.grab.up(e);}else if(e.type==="pointerup"&&s.btn===1)V.view("droite");else if(e.type==="pointerup"&&s.btn===0&&s.plain&&opts.click)opts.click(e);};
     surf.addEventListener("pointerup",up);surf.addEventListener("pointercancel",up);
   }
   load().then(()=>{
@@ -689,7 +688,7 @@ function mount(stage,opts){
     const tb=document.createElement("div");tb.className="zoomtb c3d-tb";
     tb.innerHTML=`<button class="sm" data-z="out" title="Zoom arrière">−</button><span class="zlv">100%</span><button class="sm" data-z="in" title="Zoom avant">+</button>`+Object.entries(VIEWS).map(([k,v])=>`<button class="sm" data-v="${k}">${v.label}</button>`).join("")+`<button class="sm" data-h="1" title="Comment se déplacer">?</button>`;
     const help=document.createElement("div");help.className="c3d-help";help.hidden=true;help.innerHTML=HELP;root.appendChild(help);
-    tb.onclick=e=>{const d=e.target.dataset;if(d.z)V.zoomBy(d.z==="in"?1.25:.8);if(d.h)help.hidden=!help.hidden;if(d.v){const {label,...to}=VIEWS[d.v];V.go(to);if(d.v==="dehors"&&!ext.length)loadExt().catch(err=>alert("Extérieur de l'avion indisponible : "+err.message+"."));}e.target.blur();};root.appendChild(tb);
+    tb.onclick=e=>{const d=e.target.dataset;if(d.z)V.zoomBy(d.z==="in"?1.25:.8);if(d.h)help.hidden=!help.hidden;if(d.v){V.view(d.v);if(d.v==="dehors"&&!ext.length)loadExt().catch(err=>alert("Extérieur de l'avion indisponible : "+err.message+"."));}e.target.blur();};root.appendChild(tb);
     const size=()=>{W=Math.max(1,root.clientWidth);H=Math.max(1,root.clientHeight);svg.setAttribute("viewBox",`0 0 ${W} ${H}`);V.dirty();};
     ro=new ResizeObserver(size);ro.observe(root);size();basis();bind();
     if(opts.ready)opts.ready(V);
