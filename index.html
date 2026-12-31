@@ -436,7 +436,8 @@ function load(){
 }
 
 /* ===== CHIFFREMENT DES PROFILS (AES-GCM 256, clé dérivée du mot de passe par PBKDF2-SHA256) =====
-   Fichier chiffré : {format,v,name,imageFile,kdf,iter,salt,iv,data} (base64) ; name et imageFile restent lisibles. */
+   Fichier chiffré : {format,v,name,imageFile,kdf,iter,salt,iv,data} (base64) ; name et imageFile (nom du fichier) restent lisibles.
+   L'image du cockpit est incluse dans la partie chiffrée : inutile de publier le fichier image à côté. */
 const ENC_FORMAT="checklister-encrypted",ENC_ITER=600000;
 function b64enc(buf){const u=new Uint8Array(buf);let s="";for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s);}
 function b64dec(str){const s=atob(str),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}
@@ -444,7 +445,7 @@ async function deriveKey(password,salt,iter){
   const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
   return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:iter},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
 }
-// name et imageFile restent lisibles (pour lister les profils en ligne et charger l'image) ; zones et checklists sont chiffrées
+// name et imageFile restent lisibles (pour lister les profils en ligne et charger l'image) ; zones, checklists et image sont chiffrées
 async function encryptProfile(obj,password){
   const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
   const key=await deriveKey(password,salt,ENC_ITER);
@@ -494,11 +495,12 @@ function exportObj(){DB.name=$("#projName").value||"cockpit";const exp={...DB};d
 async function doExport(){
   const exp=exportObj();const fname=(DB.name||"cockpit").replace(/\s+/g,"_")+"_checklister.json";
   const pw=await askPassword("Exporter le profil",{confirm:true,optional:true,okLabel:"Exporter",
-    hint:"Saisis un mot de passe pour chiffrer le fichier, ou laisse vide pour l'exporter sans mot de passe."});
+    hint:"Saisis un mot de passe pour chiffrer le fichier : l'image du cockpit est alors incluse et protégée. Laisse vide pour l'exporter sans mot de passe et sans image."});
   if(pw==null)return;
   if(pw===""){delete exp.k3d; // un fichier en clair ne doit pas ouvrir le modèle 3D
     await saveFile(JSON.stringify(exp,null,1),fname,"Exporté ✓");return;}
   if(!cryptoAvailable()){alert("Le chiffrement nécessite une page servie en https (GitHub Pages) ou localhost.");return;}
+  if(DB.image)exp.image=DB.image;
   await saveFile(JSON.stringify(await encryptProfile(exp,pw)),fname,"Exporté chiffré 🔒 ✓");
 }
 $("#btnExport").onclick=doExport;
@@ -525,7 +527,7 @@ async function unlockIfEncrypted(parsed,label){
 }
 function applyProfile(parsed){
   if(parsed.format==="checklist"){alert("Ce fichier est une checklist individuelle.\nUtilise «↑ Importer une checklist» dans l'onglet Checklists.");return false;}
-  // Migration : ancien format avec image embarquée
+  // Image incluse dans le profil (export protégé, ou ancien format)
   if(parsed.image){DB.image=parsed.image;saveImage();delete parsed.image;}
   // Profil d'un autre cockpit : l'image en cours ne correspond plus
   else if(parsed.imageFile&&parsed.imageFile!==DB.imageFile){DB.image=null;saveImage();}
