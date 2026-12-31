@@ -62,6 +62,7 @@ const SPOTS={
   "Electrical horizon adjust knob":["Réglage maquette horizon",0],"Air horizon adjust knob (R)":["Réglage maquette horizon",1],
   "Altimeter setting knob (L)":["Calage altimètre",0],"Altimeter setting knob (R)":["Calage altimètre",1],
   "Aileron trim indicator":[-.034,.253,.311,.025,.019],"Rudder trim indicator":[-.033,.253,.377,.025,.019],
+  "Aileron / rudder trim selector":[-.0334,.257,.4735,.033,.058,true],"All trims":[.001,.257,.407,.071,.13,true], // vrai : toujours un rectangle
   "Transponder IDENT":["IDENT"],"Transponder VFR":["VFR"],"ADF frequency knob":["ADF fréquence (centaines)"],"ADF power / volume knob":["ADF marche / arrêt"],
 };
 [["TEST","EXT PWR",,,"BUS TIE","BATT OFF","ALT OFF","VOLT"],["VTR","FUEL PUMP","VAC LOW","FUEL LH LVL","FUEL RH LVL","FLAPS","FUEL PRESS","OIL PRESS"],["RESET",,"P/S HEAT","FIRE FAULT","HYDR PUMP","HYDR PRESS","STRTR","STALL"]].forEach((r,j)=>r.forEach((n,i)=>{SPOTS["Annunciator "+n]=[-.0626+i*.01783,.6938-j*.014,-.262,.0082,.0062];}));
@@ -69,7 +70,7 @@ function spot(z){
   const e=EDM_SPOTS[z.name];if(e){const a=edmPos(e[0],e[1]);return {c:a,hu:e[2]/1348.4*.125,hv:e[3]/997.6*.0926};}
   let q=SPOTS[z.name];if(!q)return null;
   if(typeof q[0]==="string"){const l=(D.anchors||[]).filter(a=>a.n===q[0]).sort((a,b)=>a.c[0]-b.c[0]||b.c[1]-a.c[1]),a=l[q[1]||0];return a?{c:a.c,on:true,hu:Math.max(.006,a.s[0]*.62),hv:Math.max(.006,a.s[1]*.62)}:null;}
-  return {c:q.slice(0,3),hu:q[3],hv:q[4]??q[3]};
+  return {c:q.slice(0,3),hu:q[3],hv:q[4]??q[3],rect:q[5]};
 }
 /* Zone posée à plat : disque ou rectangle plaqué sur la surface qu'il recouvre (plan ajusté aux points touchés).
    z.p3 (position corrigée à la main) et z.s3 (échelle) priment. */
@@ -103,7 +104,7 @@ function flat(z,defR){
     const c=z.p3||[.45,.42,.12],sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),sp=Math.sin(cam.pitch),cp=Math.cos(cam.pitch),U=[cy,0,sy],N=[-sy*cp,-sp,cy*cp],V=cross(U,N),hu=.045*k,hv=.02*k;
     const o={key,c,U,V,N,hu,hv,isR:true,pts:[[-1,-1],[1,-1],[1,1],[-1,1]].map(q=>add(add(c,U,q[0]*hu),V,q[1]*hv))};fcache.set(z.id,o);return o;
   }
-  const m=imageTo3D(z.x/100*IMG_W,z.y/100*IMG_H),sp=z.p3?null:spot(z),isR=z.shape==="rect",r=z.r||defR;
+  const m=imageTo3D(z.x/100*IMG_W,z.y/100*IMG_H),sp=z.p3?null:spot(z),isR=z.shape==="rect"||!!(sp&&sp.rect),r=z.r||defR;
   let U=norm(m.U),V=m.V,hu,hv,c;
   if(sp){c=sp.c;hu=sp.hu*k;hv=sp.hv*k;}else{c=z.p3||m.p;hu=(isR?(z.rw||r):r)/100*IMG_W*m.su*k;hv=(isR?(z.rh||r)/100*IMG_H:r/100*IMG_W)*m.sv*k;}
   let N=norm(cross(V,U));V=norm(cross(U,N));
@@ -127,7 +128,7 @@ function flat(z,defR){
 const DIRS=Array.from({length:60},(_,i)=>{const y=1-(i+.5)/30,r=Math.sqrt(1-y*y),a=i*2.39996;return [Math.cos(a)*r,y,Math.sin(a)*r];});
 function attach(z,defR){
   if(ready&&z.card)return realAttach(z);
-  if(!ready||z.card||z.free||z.ctl==="none"||/INDICAT|PLACARD|(?<!DIMMER )PANEL$|HORIZON$|MARKER LIGHTS|UNLK|GEAR WARNING|^ALL /i.test(z.name))return null;
+  if(!ready||z.card||z.free||z.ctl==="none"||/INDICAT|PLACARD|(?<!DIMMER )PANEL$|HORIZON$|MARKER LIGHTS|UNLK|GEAR WARNING|TRIM SELECTOR|^ALL /i.test(z.name))return null;
   const F=flat(z,defR),key=F.key+"|"+z.ctl,old=acache.get(z.id);if(old&&old.key===key)return old.a;
   let a=null;const fs=resolve(z,"",defR),f=fs[0];
   if(f&&!f.group&&!f.lamps){
