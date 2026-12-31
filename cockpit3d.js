@@ -548,9 +548,9 @@ function tickMotion(now){
 
 /* ---------- Caméra : partagée entre les onglets. Elle ne bouge que sur une action de l'utilisateur. ---------- */
 const VIEWS={
-  droite:{label:"Place droite",eye:[.29,.98,.44],yaw:-.2,pitch:-.62,fov:62},
-  gauche:{label:"Place gauche",eye:[-.29,.98,.44],yaw:.2,pitch:-.62,fov:62},
-  tableau:{label:"Tableau de bord",eye:[0,.62,.5],yaw:0,pitch:-.1,fov:52},
+  droite:{label:"Place droite",eye:[.29,.82,.44],yaw:-.2,pitch:-.5,fov:62},
+  gauche:{label:"Place gauche",eye:[-.29,.82,.44],yaw:.2,pitch:-.5,fov:62},
+  tableau:{label:"Tableau de bord",eye:[0,.82,.78],yaw:0,pitch:-.42,fov:53},
   dehors:{label:"Extérieur",eye:[5.6,2.6,-6.2],yaw:-2.42,pitch:-.25,fov:45},
 };
 const HELP=`<b>Se déplacer dans la vue 3D</b><table>
