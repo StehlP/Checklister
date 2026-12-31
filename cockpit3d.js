@@ -74,25 +74,28 @@ function spot(z){
 }
 /* Zone posée à plat : disque ou rectangle plaqué sur la surface qu'il recouvre (plan ajusté aux points touchés).
    z.p3 (position corrigée à la main) et z.s3 (échelle) priment. */
-// Éléments absents de l'image 2D mais modélisés dans l'avion : boîte (m, verrière fermée) qui contient la pièce ; can = pièce de la verrière, whole = pièces entières seulement.
+// Éléments absents de l'image 2D mais modélisés dans l'avion : boîte (m, verrière fermée) qui contient la pièce ; can = pièce de la verrière, whole = pièces entières seulement (contenues dans part, sinon dans box) ; alts = autres endroits valables.
 // Les autres (absents du modèle, ou siège, sangles et prise casque par choix) n'ont aucun repère en 3D : leur étape se valide avec ESPACE.
 const REAL=[
   [/^(CO|CARBON MONOXIDE|MONOXYDE) DET/i,{c:[.6248,.2457,-.1331],U:norm([.04,0,1]),V:norm([.05,1,0]),hu:.031,hv:.031}],
   [/^CANOPY RED|RED (LEVER|HANDLE)|POIGNEE ROUGE/i,{box:[[-.055,1.08,.18],[.055,1.122,.212]],can:true}],
-  [/^(CANOPY|VERRI[EÈ]RE)/i,{box:[[-.11,1.03,-.19],[.12,1.11,.07]],can:true,whole:true}],
+  [/^(CANOPY|VERRI[EÈ]RE)/i,{box:[[.5,.62,-.14],[.66,.9,-.06]],part:[[-.66,.62,-.14],[.66,.9,-.06]],can:true,whole:true, // poignée du montant droit
+    alts:[{box:[[-.11,1.03,-.19],[.12,1.11,.07]],can:true,whole:true}]}], // poignée centrale
   [/^MEMORY CARD|^CARTE M[EÉ]M/i,{box:[[-.072,.19,.974],[.04,.209,1.015]]}],
   [/^FIRE BOTTLE/i,{box:[[-.032,.316,1.392],[.032,.38,1.44]]}],
   [/^HYDRAULIC ACC|^HYD\w* ACC/i,{box:[[-.317,.545,1.543],[-.253,.602,1.61]]}],
 ];
-const realOf=z=>{const q=z.card&&REAL.find(q=>q[0].test(z.name.trim()));return q?q[1]:null;};
+const realOf=z=>{const q=z.card&&REAL.find(q=>q[0].test(z.name.trim()));return !q?null:z.alt?q[1].alts[z.alt-1]:q[1];};
+// Tous les endroits où une zone peut être cliquée, le principal d'abord
+const spots=(z,defR)=>{const r=realOf(z);return [z,...((r&&r.alts)||[]).map((_,i)=>({...z,id:z.id+"~"+i,alt:i+1}))].map(y=>zone3(y,defR));};
 function realAttach(z){
   const q=realOf(z);if(!q||!q.box)return null;const old=acache.get(z.id);if(old&&old.key===z.name)return old.a;
-  const [lo,hi]=q.box,ci=D.controls.findIndex(c=>/canopy_open/.test(c.d)),parts=[];
+  const [lo,hi]=q.box,[pl,ph]=q.part||q.box,ci=D.controls.findIndex(c=>/canopy_open/.test(c.d)),parts=[];
   const grab=(m,P,i0,n)=>{const best=DIRS.map(()=>[-1e9,-1]),v=new Set();for(let i=i0;i<i0+n;i++)v.add(m.idx[i]);
     for(const i of v){const p=[m.pos[i*3],m.pos[i*3+1],m.pos[i*3+2]];if(p.some((x,k)=>x<lo[k]||x>hi[k]))continue;DIRS.forEach((d,k)=>{const s=dot(d,p);if(s>best[k][0])best[k]=[s,i];});}
     const I=[...new Set(best.map(b=>b[1]))].filter(i=>i>=0);if(I.length)parts.push({P,pts:I.map(i=>[m.pos[i*3],m.pos[i*3+1],m.pos[i*3+2]])});};
   for(const m of meshes){if(!q.can){grab(m,null,0,m.ns);continue;}
-    for(const P of m.parts)if(P.d.some(d=>d.c===ci)&&(!q.whole||P.lo.every((v,k)=>v>=lo[k]&&P.hi[k]<=hi[k])))grab(m,P,P.i0,P.n);}
+    for(const P of m.parts)if(P.d.some(d=>d.c===ci)&&(!q.whole||P.lo.every((v,k)=>v>=pl[k]&&P.hi[k]<=ph[k])))grab(m,P,P.i0,P.n);}
   const a=parts.length?{f:{n:z.name},parts}:null;acache.set(z.id,{key:z.name,a});return a;
 }
 function flat(z,defR){
@@ -696,6 +699,6 @@ function mount(stage,opts){
   cur=V;return V;
 }
 
-return {mount,set onKey(f){keyFn=f;},isReal:z=>!!realOf(z),zone3,flat,attach,cam,raycast,imageTo3D,REGIONS,add,sub,dot,get data(){return D;},get ready(){return ready;},get busy(){return !!motion;},get ext(){return ext;},loadExt,
+return {mount,set onKey(f){keyFn=f;},isReal:z=>!!realOf(z),zone3,spots,flat,attach,cam,raycast,imageTo3D,REGIONS,add,sub,dot,get data(){return D;},get ready(){return ready;},get busy(){return !!motion;},get ext(){return ext;},loadExt,
   restState,getState,setState,resolve,plan,applyPlan,play,catalog,phases:()=>PHASES.map(p=>({key:p[0],label:p[1]})),phaseOf,startState};
 })();

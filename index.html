@@ -713,6 +713,8 @@ if(typeof Cockpit3D!=="undefined")Cockpit3D.onKey=async(E,bad)=>{
 };
 function fail3D(err){alert("Vue 3D indisponible : "+err.message+".\nRetour à la vue 2D.");set3D(false);}
 const zone3=z=>Cockpit3D.zone3(z,DB.radius);
+const spots3=z=>Cockpit3D.spots(z,DB.radius); // tous les endroits valables (verrière : poignée droite ou centrale)
+const see3=(v,z)=>{const L=spots3(z);return L.find(q=>{const o=v.poly(q);return o&&o.x1>0&&o.x0<v.w&&o.y1>0&&o.y0<v.h&&!v.offscreen(q.c);})||L[0];}; // celui qui est à l'écran, sinon le principal
 const zoneById=id=>DB.zones.find(z=>z.id===id);
 const lerp3=t=>`rgb(${Math.round(54+186*t)},${Math.round(197-37*t)},${Math.round(224-192*t)})`;
 // Éléments absents de l'image (z.card) : une plaque dessinée par l'app à l'emplacement de la zone
@@ -731,21 +733,21 @@ function drawCards(zoomEl,Z){
 const noSpot=z=>!!(z&&z.card&&use3D()&&!Cockpit3D.isReal(z));
 const stepZone=s=>{const z=s&&s.type==="zone"&&zoneById(s.zoneId);return z&&!noSpot(z)?z:null;};
 // Cible hors champ : flèche au bord de l'écran, la caméra ne bouge pas
-function edge3(v,z){const e=v.offscreen(zone3(z).c);if(!e)return "";
+function edge3(v,z){const e=v.offscreen(see3(v,z).c);if(!e)return "";
   return `<g class="edge3"><g transform="translate(${e.x} ${e.y}) rotate(${e.a})"><circle r="30" fill="rgba(10,20,34,.92)" stroke="#f0a020" stroke-width="3"/><path d="M-13 -5H3V-14L19 0L3 14V5H-13Z" fill="#f0a020"/></g><text class="t3 lbl" x="${clamp(90,v.w-90,e.x)}" y="${e.y+48}">Regarde par là</text></g>`;}
 // --- animation des commandes : état de l'avion au début de la checklist, puis étape par étape
 const plan3=(s,st)=>{const z=stepZone(s);return z?Cockpit3D.plan(z,s.act,DB.radius,st):[];};
 function stateAt(cl,n){let st=Cockpit3D.startState(cl,DB.checklists,plan3);for(let i=0;i<n;i++)st=Cockpit3D.applyPlan(st,plan3(cl.steps[i],st));return st;}
 // La plus petite zone sous le curseur
-function pick3(v,ev,surf){let best=null,a=Infinity;DB.zones.forEach(z=>{if(noSpot(z))return;const q=zone3(z),o=v.poly(q);if(o&&o.area<a&&v.hits(q,ev,surf)){a=o.area;best=z;}});return best;}
-function poly3(v,z,cls){const p=v.outline(zone3(z));return p?`<polygon class="z3 ${cls}" points="${p}"/>`:"";}
+function pick3(v,ev,surf){let best=null,a=Infinity;DB.zones.forEach(z=>{if(noSpot(z))return;spots3(z).forEach(q=>{const o=v.poly(q);if(o&&o.area<a&&v.hits(q,ev,surf)){a=o.area;best=z;}});});return best;}
+function poly3(v,z,cls){return spots3(z).map(q=>{const p=v.outline(q);return p?`<polygon class="z3 ${cls}" points="${p}"/>`:"";}).join("");}
 // Repères à côté de la zone, jamais dessus : on voit l'interrupteur
-function label3(v,z){const o=v.poly(zone3(z));return o?`<text class="t3 lbl" x="${clamp(60,v.w-60,(o.x0+o.x1)/2)}" y="${clamp(16,v.h-16,o.y0-12)}">${esc(z.name)}</text>`:"";}
+function label3(v,z){const o=v.poly(see3(v,z));return o?`<text class="t3 lbl" x="${clamp(60,v.w-60,(o.x0+o.x1)/2)}" y="${clamp(16,v.h-16,o.y0-12)}">${esc(z.name)}</text>`:"";}
 // Une étiquette par zone (« 15·16·18 » si elle revient), collée à son contour, reliée par une pointe, sans recouvrir la commande en cours, les autres étiquettes ni (si possible) un autre instrument.
 // Petite zone sans pièce mobile (radio, cadran, voyant) : l'étiquette est posée dessus, sinon elle semblerait désigner l'instrument voisin.
 // list=[{z,w,h,cur}], la première est placée d'abord ; renvoie Map id de zone -> {x,y,w,h,tx,ty} (tx,ty : point de la zone visé)
 function place3(v,list){
-  const out=new Map(),R=[],bb=q=>{const o=v.poly(zone3(q.z));return !o||o.x1<0||o.x0>v.w||o.y1<0||o.y0>v.h?null:{x0:Math.max(0,o.x0),x1:Math.min(v.w,o.x1),y0:Math.max(0,o.y0),y1:Math.min(v.h,o.y1)};};
+  const out=new Map(),R=[],bb=q=>{const o=v.poly(see3(v,q.z));return !o||o.x1<0||o.x0>v.w||o.y1<0||o.y0>v.h?null:{x0:Math.max(0,o.x0),x1:Math.min(v.w,o.x1),y0:Math.max(0,o.y0),y1:Math.min(v.h,o.y1)};};
   const hit=(a,b,m=0)=>Math.max(0,Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0)+m)*Math.max(0,Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0)+m);
   const small=(q,o)=>!!o&&(q.z.card?Math.min(o.x1-o.x0,o.y1-o.y0)>70:!zone3(q.z).hull&&Math.max(o.x1-o.x0,o.y1-o.y0)<48); // ou grande pièce (siège, verrière) : numéro dessus aussi
   list=list.map(q=>({q,k:q.cur?0:small(q,bb(q))?1:2})).sort((a,b)=>a.k-b.k).map(e=>e.q); // les étiquettes posées sur leur zone d'abord, les autres s'écartent
@@ -837,7 +839,7 @@ function renderVisu3D(stage,cl){
       let o=path3(v,shown,{grad:$("#visuGradient").checked})+(cur?poly3(v,cur.z,"cur")+edge3(v,cur.z):"");
       if(h&&$("#visuLabels").checked)o+=label3(v,h.z);
       return o;},
-    hover:ev=>{let b=null,d=18;const [x,y]=VS.v3.local(ev);VS.pts.forEach((p,i)=>{if(VS.step!=null&&p.stepIdx>VS.step)return;const o=VS.v3.poly(zone3(p.z));if(o&&x>o.x0-6&&x<o.x1+30&&y>o.y0-26&&y<o.y1+6){const q=Math.hypot((o.x0+o.x1)/2-x,(o.y0+o.y1)/2-y);if(b==null||q<d){d=q;b=i;}}});
+    hover:ev=>{let b=null,d=18;const [x,y]=VS.v3.local(ev);VS.pts.forEach((p,i)=>{if(VS.step!=null&&p.stepIdx>VS.step)return;const o=VS.v3.poly(see3(VS.v3,p.z));if(o&&x>o.x0-6&&x<o.x1+30&&y>o.y0-26&&y<o.y1+6){const q=Math.hypot((o.x0+o.x1)/2-x,(o.y0+o.y1)/2-y);if(b==null||q<d){d=q;b=i;}}});
       if(b!==VS.hov){const old=VS.hov;if(old!=null)visuHighlight(old,false);if(b!=null)visuHighlight(b,true);}},
   });
   renderVisuProg(cl);
@@ -865,7 +867,7 @@ function buildTrain3D(stage){
       return o;},
     hover:ev=>{if(tr.mode==="rev"||!$("#optShowZones").checked)return;const z=pick3(tr.v3,ev),id=z?z.id:null;if(id!==tr.hov){tr.hov=id;tr.v3.dirty();}},
     click:ev=>{if(TR!==tr)return;const s=curStep();if(!s||isSpaceStep(s))return;startTimer();
-      const ok=tr.v3.hits(zone3(zoneById(s.zoneId)),ev,tr.v3.surface(ev));ripple(ev.clientX,ev.clientY,ok?"ok":"bad");
+      const sf=tr.v3.surface(ev),ok=spots3(zoneById(s.zoneId)).some(q=>tr.v3.hits(q,ev,sf));ripple(ev.clientX,ev.clientY,ok?"ok":"bad");
       if(ok)advance();else{tr.errors++;tr.errOnStep++;if($("#optHint").checked&&tr.errOnStep>=2){tr.pulse=s.zoneId;tr.v3.dirty();}}},
   });
 }
