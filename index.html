@@ -274,10 +274,6 @@ body.pn-resizing iframe,body.pn-resizing .stage-wrap{pointer-events:none}
 .edge3{animation:revpls 1s ease-in-out infinite}
 .ax3{stroke-width:4;stroke-linecap:round}.ax3.on{stroke-width:7}
 .card2d{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-.esp-list{display:flex;flex-direction:column;gap:6px;max-height:56vh;overflow-y:auto}
-.esp-row{display:grid;grid-template-columns:minmax(0,1fr) 210px 150px;gap:8px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font-size:13px}
-.esp-row .muted{font-size:11px}
-.esp-row select,.esp-row input{padding:5px 7px;font-size:12px}
 .t3{font-family:var(--mono);font-weight:600;fill:#eaf7ff;text-anchor:middle;dominant-baseline:central}
 .t3.lbl{font-size:13px;paint-order:stroke;stroke:#0a1422;stroke-width:5px;stroke-linejoin:round}
 </style>
@@ -331,7 +327,7 @@ body.pn-resizing iframe,body.pn-resizing .stage-wrap{pointer-events:none}
     <div class="side left pn" data-pn="checklists" data-label="Checklists">
       <h3>Éditer une checklist (<span id="clCount">0</span>)</h3>
       <div class="side-body" id="clList"></div>
-      <div class="side-foot"><button class="primary" id="btnNewCl">+ Nouvelle checklist</button><button class="sm" id="btnImportCl">↑ Importer une checklist</button><button class="sm" id="btnEspace" title="Lister les étapes validées par Espace et leur donner une place sur le cockpit">⎵ Items ESPACE</button></div>
+      <div class="side-foot"><button class="primary" id="btnNewCl">+ Nouvelle checklist</button><button class="sm" id="btnImportCl">↑ Importer une checklist</button></div>
     </div>
     <div class="stage-wrap" style="overflow:auto">
       <div style="max-width:760px;margin:0 auto;padding:24px 28px 120px">
@@ -1109,53 +1105,6 @@ function stepEditor(c,s,i,zonesSorted){
   return d;
 }
 $("#btnAddStep").onclick=()=>{const c=DB.checklists.find(c=>c.id===curCl);if(!c)return;const type=$("#addType").value;const act=$("#addAct").value.trim();let zoneId=null;if(type==="zone"){zoneId=$("#addZone").value;if(!zoneId){alert("Crée d'abord des zones dans l'onglet Cockpit.");return;}}c.steps.push({type,zoneId,act});$("#addAct").value="";save();renderClEditor();renderClList();};
-/* ===== ITEMS « ESPACE » =====
-   Liste toutes les étapes info / callout et permet de les relier à une zone, ou d'ajouter l'élément manquant
-   sur le cockpit : plaque dans un espace libre de l'image 2D, étiquette placée dans le modèle 3D. */
-const ESP_CALL=/\b(CALL\w*|ANNONC\w*|BRIEF\w*|COMPLET\w*|TERMIN\w*|CLEAR|RADIO|MESSAGE|CLAIRANCE|CLEARANCE|"|SPEED|VITESSE|KT|KIAS|FT|ALTITUDE|TIME|TEMPS)\b/;
-// éléments connus du modèle : motif, position 3D (m)
-const ESP_POS=[[/^CO DET|MONOXIDE|MONOXYDE/,[.6248,.2457,-.1331]],[/MEMORY|CARTE MEM/,[-.115,.478,-.262]],[/CANOPY|VERRIERE/,[.12,.9,-.1]],[/BELT|HARNESS|CEINTURE|HARNAIS|STRAP/,[.29,.33,.62]],[/SEAT|SIEGE/,[.13,.3,.42]],[/HEADSET|CASQUE/,[.5,.62,.2]],[/EXTING|EXTINCTEUR/,[-.05,.62,.79]],[/DOOR|PORTE|BAGG|SOUTE|BAGAGE/,[-.2,.6,1]]];
-// espaces libres de Grob120_cockpit.png (repère 2379×1568) : cadre « Cabine » en bas à gauche, cadre « Place pilote » en bas à droite, puis ailleurs
-const ESP_SLOTS=[[150,[1350,1416,1482],"Cabine"],[370,[1350,1416,1482],"Cabine"],[2200,[1100,1166,1232,1298,1364,1430,1496],"Place pilote"],[1530,[1135,1205,1275,1345,1415,1485]]].flatMap(([x,ys,g])=>ys.map(y=>[x,y,g]));
-const upA=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
-function espSplit(t){const m=/^(.{2,60}?)\s*(?:\s[-–—]\s|\s?[:=→]\s?|\.{2,}|…)\s*(.+)$/.exec(t.trim());if(m)return {name:m[1].trim(),act:m[2].trim()};
-  const u=/^(.*[a-zà-ÿ].*?)\s+([A-ZÀ-Þ][A-ZÀ-Þ0-9' /&-]*)$/.exec(t.trim()); // « Portes bagages FERMÉES »
-  return u&&u[2].length>1?{name:u[1].trim(),act:u[2].trim()}:{name:t.trim(),act:""};}
-function espItems(){
-  const map=new Map();
-  DB.checklists.forEach(c=>c.steps.forEach(s=>{if(!isInfoStep(s))return;const t=(s.act||"").trim()||"(sans texte)",k=upA(t);let it=map.get(k);if(!it)map.set(k,it={text:t,steps:[],cls:new Set(),...espSplit(t)});it.steps.push(s);it.cls.add(c.name);}));
-  const words=n=>upA(n).split(/[^A-Z0-9]+/).filter(w=>w.length>1);
-  map.forEach(it=>{const w=new Set(words(it.name)),z=DB.zones.filter(z=>{const q=words(z.name);return q.length&&q.every(x=>w.has(x));}).sort((a,b)=>b.name.length-a.name.length)[0];
-    it.sug=ESP_CALL.test(upA(it.text))||/["«»]/.test(it.text)?"":z?z.id:ESP_POS.some(([re])=>re.test(upA(it.name)))?"+":"";});
-  return [...map.values()];
-}
-function openEspace(){
-  const items=espItems();if(!items.length){toast(DB.checklists.length?"Aucun item ESPACE dans ce profil":"Charge d'abord un profil");return;}
-  const canAdd=can3D(),zs=[...DB.zones].sort((a,b)=>a.name.localeCompare(b.name));
-  const ov=document.createElement("div");ov.className="overlay pw-overlay";
-  ov.innerHTML=`<div class="card pw-card" style="width:min(860px,94vw);max-width:none"><h2>⎵ Items ESPACE (${items.length})</h2>
-    <p class="hint" style="margin:0">Étapes validées avec Espace, faute de place sur le cockpit. Laisse les annonces et les briefings en ESPACE. Pour un élément physique, relie-le à une zone existante${canAdd?" ou ajoute-le : il apparaît sur l'image 2D (en 3D, il reste en ESPACE s'il n'est pas modélisé)":""}. Les suggestions sont déjà sélectionnées.</p>
-    <div class="esp-list">${items.map((it,i)=>`<div class="esp-row"><div><div>${esc(it.text)}</div><div class="muted">${it.steps.length>1?it.steps.length+" fois · ":""}${esc([...it.cls].join(", "))}</div></div>
-      <select data-e="${i}"><option value="">Laisser en ESPACE</option>${canAdd?'<option value="+">＋ Ajouter au cockpit</option>':""}<optgroup label="Zone existante">${zs.map(z=>`<option value="${z.id}">${esc(z.name)}</option>`).join("")}</optgroup></select>
-      <input data-n="${i}" value="${esc(it.name.slice(0,28))}" title="Nom affiché sur le cockpit"></div>`).join("")}</div>
-    <div class="row" style="justify-content:center"><button id="espCopy">Copier la liste</button><button id="espNo">Annuler</button><button class="primary" id="espOk">Appliquer</button></div></div>`;
-  document.body.appendChild(ov);const q=(a,i)=>ov.querySelector(`[data-${a}="${i}"]`);
-  items.forEach((it,i)=>{const e=q("e",i),n=q("n",i),sync=()=>n.style.visibility=e.value==="+"?"":"hidden";e.value=it.sug==="+"&&!canAdd?"":it.sug;e.onchange=sync;sync();});
-  ov.querySelector("#espNo").onclick=()=>ov.remove();
-  ov.querySelector("#espCopy").onclick=async()=>{const t=items.map(it=>"- "+it.text+"  ["+[...it.cls].join(", ")+"]").join("\n");try{await navigator.clipboard.writeText(t);toast("Liste copiée ✓");}catch(e){prompt("Copie la liste :",t);}};
-  ov.querySelector("#espOk").onclick=()=>{
-    const todo=items.map((it,i)=>({it,v:q("e",i).value,n:q("n",i).value.trim()||it.name})).filter(o=>o.v);if(!todo.length){ov.remove();return;}
-    pushUndo();let added=0,full=0;
-    todo.forEach(({it,v,n})=>{let id=v;
-      if(v==="+"){let z=DB.zones.find(z=>z.card&&upA(z.name)===upA(n));
-        if(!z){const slot=ESP_SLOTS.find(([x,y])=>!DB.zones.some(z=>Math.abs(z.x/100*2379-x)<120&&Math.abs(z.y/100*1568-y)<45));if(!slot){full++;return;}
-          const k=DB.zones.filter(z=>z.card).length,pos=(ESP_POS.find(([re])=>re.test(upA(n)))||[])[1]||[.47,.62-.055*(k%8),.12+.02*(k%8)];
-          z={id:uid(),name:n,card:true,shape:"rect",x:+(slot[0]/23.79).toFixed(2),y:+(slot[1]/15.68).toFixed(2),r:DB.radius,rw:4.2,rh:1.66,p3:[...pos],...(slot[2]?{grp:slot[2]}:{})};DB.zones.push(z);added++;}
-        id=z.id;}
-      it.steps.forEach(s=>{s.type="zone";s.zoneId=id;if(it.act)s.act=it.act;});});
-    save();stopTrain();renderAll();ov.remove();toast(`${todo.length-full} item${todo.length-full>1?"s":""} placé${todo.length-full>1?"s":""} sur le cockpit ✓`+(full?` — plus de place pour ${full}`:""));};
-}
-$("#btnEspace").onclick=openEspace;
 $("#btnImportCl").onclick=()=>$("#fileClIn").click();
 // Ajoute une checklist individuelle ({format:"checklist",checklist}) au profil en cours
 function importChecklistObj(parsed){
