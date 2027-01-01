@@ -386,13 +386,15 @@ function ctl(){
     else if(m=/use_(co)?pilot_audio/.exec(c.d)){t=m[1]?"CREW":"PILOT";n="Audio "+t;}
     else if(m=/custom_slider_on\[(\d+)\]/.exec(c.d)){t=SLID[m[1]];n=(m[1]>16?"XPDR ":"Audio ")+t;}
     if(n){CTL.push({d:[c.d],key:c.d,n,t:NORM(t),k:null,w:[],push:true,ids:[i]});return;}
-    if(c.cb)CTL.push({d:[c.d],key:c.d,n:"Disjoncteur "+c.cb,k:null,cb:true,w:[[/\b(OUT|OFF|PULL\w*|TIR\w*)\b/,1],[/\b(IN|ON|SET|PUSH\w*|RESET|ENFONC\w*|ENCLENCH\w*)\b/,0]],ids:[i]});});
+    if(c.cb)CTL.push({d:[c.d],key:c.d,n:"Disjoncteur "+c.cb,k:null,cb:true,w:[[/\b(OUT|OFF|PULL\w*|TIR\w*)\b/,1-cbIn(c)],[/\b(IN|ON|SET|PUSH\w*|RESET|ENFONC\w*|ENCLENCH\w*)\b/,cbIn(c)]],ids:[i]});});
+  const cbs=D.controls.map((c,i)=>c.cb?i:-1).filter(i=>i>=0); // zone « Circuit breaker panel » : tous les disjoncteurs ensemble
+  if(cbs.length)CTL.push({d:["breakers"],key:"breakers",n:"Tous les disjoncteurs",k:null,w:[],group:true,cbs:true,ids:cbs});
   const lamps=ix.get("sim/cockpit/warnings/annunciator_test_pressed");
   if(lamps!=null)CTL.push({d:["lamps"],key:"lamps",n:"Voyants (test)",k:/ANNUN|VOYANT|WARNING ?PANEL|\bTEST\b/,w:[],any:[[0,0],[0,1],[0,0],[0,1]],ids:[lamps],lamps:true});
   // zone « All switches » : tous les interrupteurs électriques ensemble
   const sw=CTL.filter(f=>(f.sw||f.all));
   if(sw.length)CTL.push({d:["switches"],key:"switches",n:"Tous les interrupteurs",k:/ALL (ELECTRICAL |OTHER )?SWITCHES|TOUS LES (SWITCH|INTER)/,w:[],group:true,ids:sw.flatMap(f=>f.ids)});
-  CTL.forEach(f=>f.parts=D.parts.filter(p=>p.d.some(q=>f.ids.includes(q.c)&&(f.lamps||!q.step))));
+  CTL.forEach(f=>f.parts=f.cbs?[]:D.parts.filter(p=>p.d.some(q=>f.ids.includes(q.c)&&(f.lamps||!q.step))));
   return CTL;
 }
 const catalog=()=>ctl().map(f=>({key:f.key,n:f.n,cb:!!f.cb})).sort((a,b)=>a.cb-b.cb||a.n.localeCompare(b.n));
@@ -414,12 +416,15 @@ function candidates(z,z3){
   }
   inZone.set(z.id,{key:z3.key,list});return list;
 }
+// Position enfoncée d'un disjoncteur : 0, sauf les deux FDR, montés à l'envers dans le modèle (sortis avion froid, enfoncés à la prévol)
+const cbIn=c=>c.cb==="FDR"?1:0;
 // Texte utile d'une action : sans les notes entre parenthèses ni les guillemets (sauf s'il ne reste rien)
 function core(act){const t=NORM(act).replace(/["“”«»]/g,""),u=t.replace(/\([^)]*\)?/g," ").replace(/\s+/g," ").trim();return /[A-Z0-9]/.test(u)?u:t;}
 // Quelle(s) commande(s) cette étape actionne-t-elle ? z.ctl (choix manuel) prime : clé d'une commande, ou "none"
 function resolve(z,act,defR){
   if(!ready||!z||z.ctl==="none")return [];
   if(z.ctl){const f=ctl().find(f=>f.key===z.ctl);return f?[f]:[];}
+  if(/(BREAKERS?|\bCB|DISJONCTEURS?) PANEL|PANNEAU.*(BREAKER|DISJONCTEUR)/.test(NORM(z.name)))return ctl().filter(f=>f.cbs);
   const z3=flat(z,defR),all=candidates(z,z3),name=NORM(z.name),text=core(act),named=(z.card||/^ALL /.test(name)?ctl().map(f=>({f,frac:1,dist:0,near:0})):all).filter(c=>c.f.k&&c.f.k.test(name)&&(!c.f.group||/^ALL |^TOUS/.test(name))).sort((a,b)=>b.frac-a.frac||a.dist-b.dist);
   if(/^CB /.test(name)){const b=all.filter(c=>c.f.cb&&c.frac>.3).sort((a,b)=>a.dist-b.dist)[0];return b?[b.f]:[];}
   // boutons nommés dans l'action : code transpondeur (7000), touche (ALT, MSG…)
@@ -455,6 +460,7 @@ function plan(z,act,defR,st){
   const step=set=>{set=set.map(([k,x])=>[k,lim(D.controls[k].lo,D.controls[k].hi,x)]).filter(([k,x])=>Math.abs(v[k]-x)>1e-3);if(!set.length)return;out.push(set);set.forEach(([k,x])=>v[k]=x);};
   for(const f of resolve(z,act,defR)){
     const id=f.ids[0],c=D.controls[id],go=x=>step([[id,x]]);
+    if(f.cbs){if(!full||/\b(IN|PUSH\w*|ENFONC\w*)\b/.test(tail)){if(!full)step(f.ids.filter(i=>D.controls[i].cb==="FDR").map(i=>[i,0]));step(f.ids.map(i=>[i,cbIn(D.controls[i])]));}continue;} // seuls ceux qui dépassent rentrent
     if(!full){const o=v[id];if(f.seq)[1,0].forEach(go);else{go(f.demo??(o>(c.lo+c.hi)/2?c.lo:c.hi));go(o);}continue;} // bouton d'essai de l'onglet Cockpit
     if(f.push&&OFF.test(full)&&/POWER/.test(name))continue; // rotation du bouton : absente du modèle
     if(f.push){go(1);go(0);continue;}
@@ -480,12 +486,12 @@ function plan(z,act,defR,st){
 /* ---------- État de l'avion au début d'une checklist ----------
    Les checklists normales s'enchaînent : chacune part de l'état où la précédente a laissé l'avion, plus ce qui se passe entre les deux.
    Les autres (urgences, briefings…) partent d'une de ces phases, avec quelques différences. checklist.start force une phase. */
-const KEY={bat:"battery_on[0]",alt:"generator_on[0]",tie:"cross_tie",pump:"fuel_pump_on[0]",acl:"strobe_lights_on",avio:"avionics_power_on",pos:"navigation_lights_on",ldg:"landing_lights_on",taxi:"taxi_light_on",pitot:"pitot_heat_on_pilot",ac:"switch[107]",fan:"switch[108]",ign:"ignition_key[0]",tank:"fuel_tank_selector",thr:"throttle_ratio[0]",prop:"prop_ratio[0]",mix:"mixture_ratio[0]",fric:"switch[102]",flap:"flap_handle_request_ratio",gear:"gear_handle_down",park:"parking_brake_ratio",cage:"ah_fast_erect_copilot",canopy:"canopy_open_ratio",pitch:"yoke_pitch_ratio",roll:"yoke_roll_ratio",yaw:"yoke_heading_ratio",bl:"left_brake_ratio",br:"right_brake_ratio"};
+const KEY={bat:"battery_on[0]",alt:"generator_on[0]",tie:"cross_tie",pump:"fuel_pump_on[0]",acl:"strobe_lights_on",avio:"avionics_power_on",pos:"navigation_lights_on",ldg:"landing_lights_on",taxi:"taxi_light_on",pitot:"pitot_heat_on_pilot",ac:"switch[107]",fan:"switch[108]",ign:"ignition_key[0]",tank:"fuel_tank_selector",thr:"throttle_ratio[0]",prop:"prop_ratio[0]",mix:"mixture_ratio[0]",fric:"switch[102]",flap:"flap_handle_request_ratio",gear:"gear_handle_down",park:"parking_brake_ratio",cage:"ah_fast_erect_copilot",canopy:"canopy_open_ratio",pitch:"yoke_pitch_ratio",roll:"yoke_roll_ratio",yaw:"yoke_heading_ratio",bl:"left_brake_ratio",br:"right_brake_ratio",fdr1:"switch[68]",fdr2:"switch[69]"};
 const RUN={bat:1,ign:3,canopy:0},ELEC={...RUN,alt:1,tie:1,avio:1,acl:1},FLY={...ELEC,gear:0,flap:0,park:1,mix:1};
 // park : 0 = SET, 1 = RELEASE ; gaz plein avant : c'est ainsi que « Before leaving the airplane » laisse la manette
 const PHASES=[
   ["froid","Parking, avion froid",/PREFLIGHT|PREVOL|VISITE/,{gear:1,park:1,thr:1,prop:1,tank:3,canopy:1,cage:1}],
-  ["avant","Avant mise en route, verrière ouverte",/BEFORE (ENGINE )?START|AVANT (MISE EN ROUTE|DEMARRAGE)/,{canopy:1,park:1}],
+  ["avant","Avant mise en route, verrière ouverte",/BEFORE (ENGINE )?START|AVANT (MISE EN ROUTE|DEMARRAGE)/,{canopy:1,park:1,fdr1:1,fdr2:1}],
   ["demarrage","Prêt à démarrer",/^ENGINE START$|^START|MISE EN ROUTE|DEMARRAGE/,{bat:1,canopy:0,park:0,thr:0}],
   ["demarre","Moteur tournant, au parking",/AFTER (ENGINE )?START|APRES (MISE EN ROUTE|DEMARRAGE)/,{...RUN,pump:0}],
   ["roulage","Prêt au roulage",/^TAXI|^ROULAGE/,{...ELEC,cage:0}],
@@ -548,7 +554,7 @@ function tickMotion(now){
 
 /* ---------- Caméra : partagée entre les onglets. Elle ne bouge que sur une action de l'utilisateur. ---------- */
 const VIEWS={
-  droite:{label:"Place droite",eye:[.29,.82,.44],yaw:-.2,pitch:-.5,fov:62},
+  droite:{label:"Place droite",eye:[.29,.94,.48],yaw:-.27,pitch:-.67,fov:62},
   gauche:{label:"Place gauche",eye:[-.29,.82,.44],yaw:.2,pitch:-.5,fov:62},
   tableau:{label:"Tableau de bord",eye:[0,.82,.78],yaw:0,pitch:-.42,fov:53},
   dehors:{label:"Extérieur",eye:[5.6,2.6,-6.2],yaw:-2.42,pitch:-.25,fov:45},
