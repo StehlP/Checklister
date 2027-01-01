@@ -159,7 +159,7 @@ function zone3(z,defR){
 function hull2(p){p=[...p].sort((a,b)=>a.x-b.x||a.y-b.y);const h=[],turn=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);for(const q of p){while(h.length>1&&turn(h[h.length-2],h[h.length-1],q)<=0)h.pop();h.push(q);}const n=h.length+1;for(let i=p.length-2;i>=0;i--){const q=p[i];while(h.length>=n&&turn(h[h.length-2],h[h.length-1],q)<=0)h.pop();h.push(q);}h.pop();return h;}
 
 /* ---------- Chargement ---------- */
-let D=null,ready=false,state=[],loading=null,canvas=null,gl=null,prog=null,U={},meshes=[],ext=[],extLoad=null,aniso=null;
+let D=null,keyAt=-1,ready=false,state=[],loading=null,canvas=null,gl=null,prog=null,U={},meshes=[],ext=[],extLoad=null,aniso=null;
 const script=f=>new Promise((ok,ko)=>{const s=document.createElement("script");s.src=f;s.onload=ok;s.onerror=()=>{s.remove();ko(new Error("fichier "+f+" introuvable à côté de index.html"));};document.head.appendChild(s);});
 const CH=192*3; // triangles par paquet : une boîte englobante par paquet accélère les rayons
 async function unpack(D){
@@ -196,6 +196,8 @@ function load(){
   loading=(async()=>{
     if(!window.G120_COCKPIT_3D)await script(DATA_FILE);
     D=await unseal(window.G120_COCKPIT_3D);delete window.G120_COCKPIT_3D;
+    // clé de contact : absente des commandes du modèle, on ajoute « x:key » (1 = dans le contact, 0 = retirée)
+    const ign=D.controls.findIndex(c=>/ignition_key/.test(c.d));keyAt=D.controls.push({d:"x:key",lo:0,hi:1,v0:1})-1;D.parts.forEach(q=>{if(q.d.some(e=>e.c===ign))q.key=true;});
     canvas=document.createElement("canvas");canvas.className="c3d";
     gl=canvas.getContext("webgl2",{antialias:true,alpha:false});if(!gl)throw new Error("WebGL2 n'est pas disponible dans ce navigateur");
     meshes=await unpack(D);state=D.controls.map(c=>c.v0);
@@ -277,6 +279,11 @@ function partMatrix(P){
     if(!M){M=A;continue;}
     const R=new Float32Array(12);for(let r=0;r<3;r++)for(let k=0;k<4;k++)R[r*4+k]=M[r*4]*A[k]+M[r*4+1]*A[4+k]+M[r*4+2]*A[8+k]+(k===3?M[r*4+3]:0);M=R;
   }
+  if(P.key&&state[keyAt]<1){ // clé qui entre ou sort : elle glisse vers le pilote puis disparaît
+    const k=state[keyAt],s=Math.min(1,k*4),c=P.lo.map((v,i)=>(v+P.hi[i])/2);if(k<.02)return null;
+    for(let i=0;i<3;i++){const w=M[i*4]*c[0]+M[i*4+1]*c[1]+M[i*4+2]*c[2]+M[i*4+3];for(let j=0;j<4;j++)M[i*4+j]*=s;M[i*4+3]+=(1-s)*w;}
+    M[11]+=(1-k)*.07;
+  }
   return P.mat=M;
 }
 const inBox=(lo,hi,o,d,best)=>{let t0=0,t1=best;for(let a=0;a<3;a++){const i=1/d[a];let q=(lo[a]-o[a])*i,r=(hi[a]-o[a])*i;if(q>r){const s=q;q=r;r=s;}if(q>t0)t0=q;if(r<t1)t1=r;}return t0<=t1+1e-6;};
@@ -338,7 +345,7 @@ const DEFS=[
   C(A+"switches/generic_lights_switch[103]","Dimmer map",/DIMMER ?MAP|MAP ?LIGHT/,HALF),
   C(A+"switches/panel_brightness_ratio[0]","Dimmer panel",/DIMMER ?PANEL|PANEL ?LIGHT/,HALF),
   C(A+"switches/generic_lights_switch[110]","Dimmer instruments",/DIMMER ?INST/,HALF),
-  C(A+"engine/actuators/ignition_key[0]","Magnétos / démarreur",/MAGN|IGNITION|CONTACT|START|DEMARR|\bKEY\b|\bCLE\b/,[[/\b(OFF|ARRET)\b/,0],[/\b(BOTH|1 ?\+ ?2|L ?\+ ?R|R ?\+ ?L)\b/,3],[/\b(START(?!\w* \d)\w*|DEMARR\w*|LANC\w*|ENGAGE)\b/,4],[/\b(LEFT|GAUCHE|L)\b(?!\/)/,2],[/\b(RIGHT|DROITE|R)\b/,1]],{cycle:[1,3,2,3],spring:[4,3]}),
+  C(A+"engine/actuators/ignition_key[0]","Magnétos / démarreur",/MAGN|IGNITION|CONTACT|START|DEMARR|\bKEY\b|\bCLE\b/,[[/\b(OFF|ARRET)\b/,0],[/\b(BOTH|1 ?\+ ?2|L ?\+ ?R|R ?\+ ?L)\b/,3],[/\b(START(?!\w* \d)\w*|DEMARR\w*|LANC\w*|ENGAGE)\b/,4],[/\b(LEFT|GAUCHE|L)\b(?!\/)/,2],[/\b(RIGHT|DROITE|R)\b/,1]],{cycle:[1,3,2,3],spring:[4,3],mag:true}),
   C(A+"fuel/fuel_tank_selector","Sélecteur carburant",/FUEL ?(SEL|TANK|VALVE|COCK)|SELECT\w* (CARB|ESS|RESERV)|ROBINET|RESERVOIR|TANK/,[[/\b(OFF|FERM\w*|SHUT)\b/,0],[/\b(LEFT|GAUCHE|L\.?H|LOWEST|MOINS PLEIN\w*)\b/,1],[/\b(RIGHT|DROITE|R\.?H|FULLEST|FULLER|PLUS PLEIN\w*)\b/,3],[/\b(ON|OPEN|OUVERT\w*)\b/,1]],{toggle:v=>v===1?3:1}),
   C(A+"engine/actuators/throttle_ratio[0]","Gaz",/THROT|\bGAZ\b|MANETTE DE GAZ|\bPOWER\b|PUISSANCE|PLA\b/,[[/\b\d{2} ?% ?[-–] ?\d{2,3} ?%/,.75],inHg,pct,num(/\b(\d{3,4}) ?(?:RPM|TR|T\/?MIN|TOURS)\b/,n=>lim(0,1,(n-700)/2000)),[/ENTRE R ET E/,.461],[/\bE DE THROTTLE/,.405],[/ENTRE THROTTLE\W+IDLE/,.299],[/\b(IDLE|RALENTI|REDUI\w*|REDUCE|CLOSED?|RETARD|PULL BACK)\b/,0],[/\b(FULL OPEN|FULL FORWARD|FULL|PLEIN\w*|TAKE ?-?OFF)\b/,1],[/\b(INCREASE|CLIMB POWER)\b/,.85],[/\bPOWER FOR LEVEL/,.6],[/\b(1 ?\/ ?4 OPEN|1 ?\/ ?4|1 ?\/ ?2|QUARTER|CRACK\w*)\b/,.25]],{grip:.4,cycle:[1,0,null],tune:.7}),
   C(A+"engine/actuators/prop_ratio[0]","Hélice",/\bPROP|HELICE|\bRPM\b|PAS\b/,[rng,num(/\b(\d{4})\b/,n=>lim(0,1,(n-1700)/1000)),[/\b(HIGH RPM|MAX\w*|HIGH|FULL FORWARD|FULL|FWD|FORWARD|AVANT|PETIT|INCREASE)\b/,1],[/\b(LOW|GRAND|MIN|DECREASE|FULL (AFT|BACK)|ARRIERE)\b/,0]],{grip:.4,cycle:[0,1]}),
@@ -459,9 +466,11 @@ function plan(z,act,defR,st){
   const out=[],full=core(act),v=[...st],name=NORM(z.name),tail=full.slice(full.lastIndexOf(":")+1).trim();
   const step=set=>{set=set.map(([k,x])=>[k,lim(D.controls[k].lo,D.controls[k].hi,x)]).filter(([k,x])=>Math.abs(v[k]-x)>1e-3);if(!set.length)return;out.push(set);set.forEach(([k,x])=>v[k]=x);};
   for(const f of resolve(z,act,defR)){
-    const id=f.ids[0],c=D.controls[id],go=x=>step([[id,x]]);
+    const id=f.ids[0],c=D.controls[id],go=x=>{if(f.mag&&x>0)step([[keyAt,1]]);step([[id,x]]);}; // pas de contact sans la clé
     if(f.cbs){if(!full||/\b(IN|PUSH\w*|ENFONC\w*)\b/.test(tail)){if(!full)step(f.ids.filter(i=>D.controls[i].cb==="FDR").map(i=>[i,0]));step(f.ids.map(i=>[i,cbIn(D.controls[i])]));}continue;} // seuls ceux qui dépassent rentrent
     if(!full){const o=v[id];if(f.seq)[1,0].forEach(go);else{go(f.demo??(o>(c.lo+c.hi)/2?c.lo:c.hi));go(o);}continue;} // bouton d'essai de l'onglet Cockpit
+    if(f.mag&&/\b(REMOV|RETIR|ENLEV)/.test(full)){go(0);step([[keyAt,0]]);continue;}
+    if(f.mag&&/\bINSER/.test(full)){step([[keyAt,1]]);continue;}
     if(f.push&&OFF.test(full)&&/POWER/.test(name))continue; // rotation du bouton : absente du modèle
     if(f.push){go(1);go(0);continue;}
     if(f.seq){f.seq(full).forEach(q=>step((Array.isArray(q[0])?q:[q]).map(([k,x])=>[f.ids[k],x])));continue;}
@@ -486,12 +495,12 @@ function plan(z,act,defR,st){
 /* ---------- État de l'avion au début d'une checklist ----------
    Les checklists normales s'enchaînent : chacune part de l'état où la précédente a laissé l'avion, plus ce qui se passe entre les deux.
    Les autres (urgences, briefings…) partent d'une de ces phases, avec quelques différences. checklist.start force une phase. */
-const KEY={bat:"battery_on[0]",alt:"generator_on[0]",tie:"cross_tie",pump:"fuel_pump_on[0]",acl:"strobe_lights_on",avio:"avionics_power_on",pos:"navigation_lights_on",ldg:"landing_lights_on",taxi:"taxi_light_on",pitot:"pitot_heat_on_pilot",ac:"switch[107]",fan:"switch[108]",ign:"ignition_key[0]",tank:"fuel_tank_selector",thr:"throttle_ratio[0]",prop:"prop_ratio[0]",mix:"mixture_ratio[0]",fric:"switch[102]",flap:"flap_handle_request_ratio",gear:"gear_handle_down",park:"parking_brake_ratio",cage:"ah_fast_erect_copilot",canopy:"canopy_open_ratio",pitch:"yoke_pitch_ratio",roll:"yoke_roll_ratio",yaw:"yoke_heading_ratio",bl:"left_brake_ratio",br:"right_brake_ratio",fdr1:"switch[68]",fdr2:"switch[69]"};
-const RUN={bat:1,ign:3,canopy:0},ELEC={...RUN,alt:1,tie:1,avio:1,acl:1},FLY={...ELEC,gear:0,flap:0,park:1,mix:1};
+const KEY={bat:"battery_on[0]",alt:"generator_on[0]",tie:"cross_tie",pump:"fuel_pump_on[0]",acl:"strobe_lights_on",avio:"avionics_power_on",pos:"navigation_lights_on",ldg:"landing_lights_on",taxi:"taxi_light_on",pitot:"pitot_heat_on_pilot",ac:"switch[107]",fan:"switch[108]",ign:"ignition_key[0]",tank:"fuel_tank_selector",thr:"throttle_ratio[0]",prop:"prop_ratio[0]",mix:"mixture_ratio[0]",fric:"switch[102]",flap:"flap_handle_request_ratio",gear:"gear_handle_down",park:"parking_brake_ratio",cage:"ah_fast_erect_copilot",canopy:"canopy_open_ratio",pitch:"yoke_pitch_ratio",roll:"yoke_roll_ratio",yaw:"yoke_heading_ratio",bl:"left_brake_ratio",br:"right_brake_ratio",fdr1:"switch[68]",fdr2:"switch[69]",key:"x:key"};
+const RUN={bat:1,ign:3,key:1,canopy:0},ELEC={...RUN,alt:1,tie:1,avio:1,acl:1},FLY={...ELEC,gear:0,flap:0,park:1,mix:1};
 // park : 0 = SET, 1 = RELEASE ; gaz plein avant : c'est ainsi que « Before leaving the airplane » laisse la manette
 const PHASES=[
-  ["froid","Parking, avion froid",/PREFLIGHT|PREVOL|VISITE/,{gear:1,park:1,thr:1,prop:1,tank:3,canopy:1,cage:1}],
-  ["avant","Avant mise en route, verrière ouverte",/BEFORE (ENGINE )?START|AVANT (MISE EN ROUTE|DEMARRAGE)/,{canopy:1,park:1,fdr1:1,fdr2:1}],
+  ["froid","Parking, avion froid",/PREFLIGHT|PREVOL|VISITE/,{gear:1,park:1,thr:1,prop:1,tank:3,canopy:1,cage:1,key:0}],
+  ["avant","Avant mise en route, verrière ouverte",/BEFORE (ENGINE )?START|AVANT (MISE EN ROUTE|DEMARRAGE)/,{canopy:1,park:1}],
   ["demarrage","Prêt à démarrer",/^ENGINE START$|^START|MISE EN ROUTE|DEMARRAGE/,{bat:1,canopy:0,park:0,thr:0}],
   ["demarre","Moteur tournant, au parking",/AFTER (ENGINE )?START|APRES (MISE EN ROUTE|DEMARRAGE)/,{...RUN,pump:0}],
   ["roulage","Prêt au roulage",/^TAXI|^ROULAGE/,{...ELEC,cage:0}],
@@ -507,14 +516,14 @@ const PHASES=[
   ["parking","Au parking, moteur arrêté",/^PARKING/,{canopy:1,thr:1,mix:0,ign:0}],
 ];
 const CASES=[
-  [/FLOODED|NOYE/,"demarrage",{thr:.3,pump:1,mix:1}],[/FIRE DURING START/,"demarre",{}],
+  [/FLOODED|NOYE/,"demarrage",{thr:.3,pump:1,mix:1,key:1}],[/FIRE DURING START|STARTER WARNING/,"demarre",{}],
   [/TAKE-?OFF.*ON GROUND/,"deco",{thr:1}],[/TAKE-?OFF.*(AIRBORNE|FLIGHT)|LOW LEVEL/,"montee",{}],
   [/RESTART|REDEMARRAGE/,"croisiere",{ign:0,mix:0,tank:0,pump:0,thr:0,prop:0}],[/SHUT ?-?DOWN DURING/,"croisiere",{}],
   [/POWER OFF LANDING/,"croisiere",{pump:1,thr:0}],[/GEAR UP LANDING/,"circuit",{pump:1,flap:.193}],[/LANDING WITH FLAT/,"circuit",{gear:1,pump:1,thr:.3}],
   [/RETRACTION FAILURE/,"montee",{}],[/EXTENSION FAILURE/,"circuit",{gear:1}],[/EMERGENCY LANDING GEAR|ELECTRIC FAILURE|ELECTRIQUE TOTALE|FLAPS UP PATTERN/,"circuit",{}],
   [/SPIN|VRILLE/,"croisiere",{thr:.5,pitch:.8,yaw:-1}],[/^STALL|DECROCHAGE/,"croisiere",{thr:.4,pitch:.4}],
   [/TOUCH AND GO/,"pose",{thr:0,pump:1}],[/GO AROUND|REMISE DE GAZ/,"pose",{thr:.35,pump:1}],
-  [/^(ARRIVEE A L|WALK)/,"avant",{}],[/REGLAGES|SETUP/,"roulage",{}],[/BRIEFING/,"deco",{}],[/LIMITATION/,"demarrage",{}],
+  [/^ARRIVEE A L/,"froid",{}],[/^WALK/,"avant",{}],[/REGLAGES|SETUP/,"roulage",{}],[/BRIEFING/,"deco",{}],[/LIMITATION/,"demarrage",{key:1}],
   [/MONTEE SUR AXE|TRANSIT/,"croisiere",{mix:1}],[/DESCENTE/,"descente",{}],
 ];
 const OTHER=[/FAILURE|WARNING|CAUTION|EMERGENCY|FIRE|PANNE|LANDING|DITCHING|ICING|ABANDON|FAULT|POPPED|AMMETER|ROUGH|COLLISION|URGENCE|AFP|PERIODI|AIRSPEEDS|SWITCH/,"croisiere",{}]; // le reste des pannes : en vol, en croisière
@@ -539,7 +548,7 @@ function startState(cl,lists,planStep){
 }
 function applyPlan(st,p){const v=[...st];p.forEach(q=>q.forEach(([i,x])=>v[i]=x));return v;}
 // Joue une suite de mouvements ; delay = attente avant le premier (ms)
-let motion=null;const slowOf=i=>(ctl().find(f=>f.ids[0]===i)||{}).slow||1; // train, volets, verrière : plus lents
+let motion=null;const slowOf=i=>i===keyAt?2:(ctl().find(f=>f.ids[0]===i)||{}).slow||1; // train, volets, verrière : plus lents
 function play(p,{delay=0,ms=380}={}){if(!p.length)return;stateRev++;if(motion)state=applyPlan(state,motion.p.slice(motion.i));motion={p,i:0,t0:performance.now()+delay,ms,from:null};if(cur)cur.dirty();else{state=applyPlan(state,p);motion=null;}}
 function tickMotion(now){
   while(motion){
