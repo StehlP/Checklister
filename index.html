@@ -273,6 +273,7 @@ body.pn-resizing iframe,body.pn-resizing .stage-wrap{pointer-events:none}
 .z3.target{fill:rgba(54,197,224,.22);stroke:var(--cyan);stroke-width:3.5;filter:drop-shadow(0 0 7px rgba(54,197,224,.95));animation:revpls 1.1s ease-in-out infinite}
 .z3.cur{fill:rgba(240,160,32,.2);stroke:var(--amber);stroke-width:3.5;filter:drop-shadow(0 0 7px rgba(240,160,32,.9));animation:revpls 1.1s ease-in-out infinite}
 .z3{stroke-linejoin:round}
+.z3.bad{fill:rgba(239,83,80,.45);stroke:var(--red);stroke-width:4;filter:drop-shadow(0 0 7px #ff3b38) drop-shadow(0 0 16px #ff3b38)}
 .z3.pulse{fill:rgba(240,160,32,.14);stroke:var(--amber);stroke-width:4;stroke-dasharray:8 6;animation:pls 1.2s infinite}
 .c3d-help{position:absolute;left:10px;top:62px;max-width:min(540px,calc(100% - 24px));max-height:calc(100% - 200px);overflow:auto;background:rgba(14,19,32,.96);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13px;z-index:5}
 .c3d-help table{margin-top:8px;border-collapse:collapse}.c3d-help td{padding:4px 10px 4px 0;vertical-align:top;color:var(--txt2)}.c3d-help td:first-child{color:var(--txt);white-space:nowrap}
@@ -852,6 +853,12 @@ function vsReveal3(){VS.v3.dirty(); // la caméra ne bouge pas : une flèche ind
   if(VS.step!=null){const fast=+$("#vsSpeed").value<900;Cockpit3D.play(plan3(VS.cl.steps[VS.step],st),{delay:fast?120:320,ms:fast?200:340});}
 }
 // --- onglets Révision / Entraînement
+// Mauvaise commande : elle brille une fois en rouge, fait son mouvement et revient où elle était
+function wrong3(tr,z){
+  if(!z)return;tr.bad={z,t0:performance.now()};tr.v3.dirty();
+  const st=stateAt(tr.cl,tr.idx),p=Cockpit3D.plan(z,"",DB.radius,st),end=Cockpit3D.applyPlan(st,p),back=st.map((x,i)=>[i,x]).filter(([i,x])=>Math.abs(end[i]-x)>1e-3);
+  if(back.length)p.push(back);if(p.length)Cockpit3D.play(p,{ms:260});
+}
 function buildTrain3D(stage){
   const tr=TR;tr.hov=null;tr.pulse=null;
   tr.v3=Cockpit3D.mount(stage,{error:fail3D,ready:()=>{if(TR===tr)Cockpit3D.setState(stateAt(tr.cl,tr.idx));},
@@ -865,11 +872,12 @@ function buildTrain3D(stage){
         if($("#optShowZones").checked)o+=zones3(v,null,tr.hov);
         const h=tr.pulse&&zoneById(tr.pulse);if(h)o+=poly3(v,h,"pulse")+edge3(v,h);
       }
+      if(tr.bad){const k=(performance.now()-tr.bad.t0)/900;if(k<1){o+=`<g opacity="${(k<.12?k/.12:(1-k)/.88).toFixed(2)}">${poly3(v,tr.bad.z,"bad")}</g>`;v.dirty();}else tr.bad=null;} // éclat unique (le SVG est refait à chaque image : pas d'animation CSS)
       return o;},
     hover:ev=>{if(tr.mode==="rev"||!$("#optShowZones").checked)return;const z=pick3(tr.v3,ev),id=z?z.id:null;if(id!==tr.hov){tr.hov=id;tr.v3.dirty();}},
     click:ev=>{if(TR!==tr)return;const s=curStep();if(!s||isSpaceStep(s))return;startTimer();
       const sf=tr.v3.surface(ev),ok=spots3(zoneById(s.zoneId)).some(q=>tr.v3.hits(q,ev,sf));ripple(ev.clientX,ev.clientY,ok?"ok":"bad");
-      if(ok)advance();else{tr.errors++;tr.errOnStep++;if($("#optHint").checked&&tr.errOnStep>=2){tr.pulse=s.zoneId;tr.v3.dirty();}}},
+      if(ok){tr.bad=null;advance();}else{wrong3(tr,pick3(tr.v3,ev,sf));tr.errors++;tr.errOnStep++;if($("#optHint").checked&&tr.errOnStep>=2){tr.pulse=s.zoneId;tr.v3.dirty();}}},
   });
 }
 

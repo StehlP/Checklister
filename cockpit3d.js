@@ -431,7 +431,7 @@ function core(act){const t=NORM(act).replace(/["“”«»]/g,""),u=t.replace(/\
 function resolve(z,act,defR){
   if(!ready||!z||z.ctl==="none")return [];
   if(z.ctl){const f=ctl().find(f=>f.key===z.ctl);return f?[f]:[];}
-  if(/(BREAKERS?|\bCB|DISJONCTEURS?) PANEL|PANNEAU.*(BREAKER|DISJONCTEUR)/.test(NORM(z.name)))return ctl().filter(f=>f.cbs);
+  if(/(BREAKERS?|\bCB|DISJONCTEURS?) PANEL\s*$|PANNEAU.*(BREAKER|DISJONCTEUR)/.test(NORM(z.name)))return ctl().filter(f=>f.cbs);
   const z3=flat(z,defR),all=candidates(z,z3),name=NORM(z.name),text=core(act),named=(z.card||/^ALL /.test(name)?ctl().map(f=>({f,frac:1,dist:0,near:0})):all).filter(c=>c.f.k&&c.f.k.test(name)&&(!c.f.group||/^ALL |^TOUS/.test(name))).sort((a,b)=>b.frac-a.frac||a.dist-b.dist);
   if(/^CB /.test(name)){const b=all.filter(c=>c.f.cb&&c.frac>.3).sort((a,b)=>a.dist-b.dist)[0];return b?[b.f]:[];}
   // boutons nommés dans l'action : code transpondeur (7000), touche (ALT, MSG…)
