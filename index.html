@@ -1533,5 +1533,6 @@ load();DB.zones.forEach(z=>{if(z.r==null)z.r=DB.radius;});$("#projName").value=D
 window.addEventListener("resize",()=>{if($("#view-cockpit").classList.contains("active")&&CK.Z)CK.Z.fit();if($("#view-visu").classList.contains("active")&&VS.Z)VS.Z.fit();if($("#view-train").classList.contains("active")&&TR&&TR.Z)TR.Z.fit();});
 </script>
 <div id="colorPop"></div>
+<script src="vr/vr.js"></script>
 </body>
 </html>

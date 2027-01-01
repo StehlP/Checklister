@@ -714,6 +714,6 @@ function mount(stage,opts){
   cur=V;return V;
 }
 
-return {mount,set onKey(f){keyFn=f;},isReal:z=>!!realOf(z),zone3,spots,flat,attach,cam,raycast,imageTo3D,REGIONS,add,sub,dot,get data(){return D;},get ready(){return ready;},get busy(){return !!motion;},get ext(){return ext;},loadExt,
+return {vr:{partMatrix,tickMotion,hull2,load,get gl(){return gl;},get prog(){return prog;},get meshes(){return meshes;},get ext(){return ext;},get cur(){return cur;}},mount,set onKey(f){keyFn=f;},isReal:z=>!!realOf(z),zone3,spots,flat,attach,cam,raycast,imageTo3D,REGIONS,add,sub,dot,get data(){return D;},get ready(){return ready;},get busy(){return !!motion;},get ext(){return ext;},loadExt,
   restState,getState,setState,resolve,plan,applyPlan,play,catalog,phases:()=>PHASES.map(p=>({key:p[0],label:p[1]})),phaseOf,startState};
 })();
