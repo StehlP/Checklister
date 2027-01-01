@@ -883,10 +883,10 @@ function welcomeHTML(){
       <p class="lead">Le profil <b>${esc(DB.name||"")}</b> est chargé (${nZ} zone${nZ>1?"s":""}, ${nC} checklist${nC>1?"s":""}). Les zones sont positionnées sur une photo précise : charge maintenant <b>la même image</b> que celle utilisée pour créer le profil.</p>
       <div class="wcard reco">
         <div class="wstep done"><div class="wnum">✓</div><div class="wt"><b>Profil JSON importé</b><br><span class="muted">${esc(DB.name||"")}</span></div></div>
-        <div class="wstep next"><div class="wnum">2</div><div class="wt"><b>Charger l'image du cockpit</b><br><span class="muted">Ex. : <span class="mono">SR20_cockpit.jpg</span> pour le profil SR20, <span class="mono">Grob120_cockpit_complet.png</span> pour le profil Grob 120.</span><br><button class="primary" data-act="img">🖼 Charger l'image</button></div></div>
+        <div class="wstep next"><div class="wnum">2</div><div class="wt"><b>Charger l'image du cockpit</b><br><span class="muted">Celle qui a servi à placer les zones${DB.imageFile?` : <span class="mono">${esc(DB.imageFile)}</span>`:""}.</span><br><button class="primary" data-act="img">🖼 Charger l'image</button></div></div>
         <div class="wstep"><div class="wnum">3</div><div class="wt"><b>S'entraîner</b><br><span class="muted">Onglet 🎯 Entraînement, choisis une checklist et clique les commandes dans l'ordre.</span></div></div>
       </div>
-      <div class="wnote">💡 Tu peux aussi glisser-déposer l'image directement dans cette fenêtre. L'image n'est pas incluse dans le fichier JSON : garde-la à côté du JSON.</div>
+      <div class="wnote">💡 Tu peux aussi glisser-déposer l'image directement dans cette fenêtre. Un profil exporté avec un mot de passe contient déjà son image.</div>
     </div></div>`;
   }
   return `<div class="welcome"><div class="welcome-in">
@@ -900,7 +900,7 @@ function welcomeHTML(){
         <h2>J'ai déjà un profil<span class="wtag">Recommandé</span></h2>
         <div class="sub">Par exemple <span class="mono">SR20_…_checklister.json</span> ou <span class="mono">GROB120_…_checklister.json</span>.</div>
         <div class="wstep next"><div class="wnum">1</div><div class="wt"><b>Importer le profil JSON</b><br><button class="primary" data-act="json">📂 Importer profil JSON</button></div></div>
-        <div class="wstep"><div class="wnum">2</div><div class="wt"><b>Charger l'image du cockpit</b><br><span class="muted">La photo qui correspond au profil (elle n'est pas dans le JSON).</span></div></div>
+        <div class="wstep"><div class="wnum">2</div><div class="wt"><b>Charger l'image du cockpit</b><br><span class="muted">Seulement si le profil ne la contient pas : les profils protégés par mot de passe l'incluent déjà.</span></div></div>
         <div class="wstep"><div class="wnum">3</div><div class="wt"><b>S'entraîner</b><br><span class="muted">Onglet 🎯 Entraînement.</span></div></div>
       </div>
       <div class="wcard">
